@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import DirectPayment from '../model/directPayment.model.js';
 import { validationResult } from 'express-validator';
 import Razorpay from 'razorpay';
@@ -111,10 +112,10 @@ export const createRazorpayOrder = async (req, res) => {
     }
     const { amount, currency = 'INR', receipt, notes } = req.body;
 
-    if (!amount) {
+    if (!amount || Number(amount) <= 0 || Number.isNaN(Number(amount))) {
       return res.status(400).json({
         success: false,
-        message: 'Amount is required'
+        message: 'Valid positive amount is required'
       });
     }
 
@@ -191,6 +192,14 @@ export const verifyPayment = async (req, res) => {
       });
     }
 
+    const parsedPaymentAmount = Number(paymentData.paymentAmount);
+    if (!Number.isFinite(parsedPaymentAmount) || parsedPaymentAmount <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Valid positive paymentAmount is required'
+      });
+    }
+
     // Create the expected signature
     const hmac = crypto.createHmac('sha256', process.env.RAZORPAY_KEY_SECRET);
     hmac.update(`${orderId}|${paymentId}`);
@@ -214,14 +223,34 @@ export const verifyPayment = async (req, res) => {
       });
     }
 
+    const normalizedPaymentType = String(paymentData.paymentType || '').trim().toLowerCase();
+    const customLabel = String(paymentData.installmentLabel || '').trim();
+    let resolvedInstallmentLabel = 'Full Course Fee';
+    if (isCompanyRegistration) {
+      resolvedInstallmentLabel = customLabel || 'JobFair Registration Fee';
+    } else if (normalizedPaymentType === 'registration') {
+      resolvedInstallmentLabel = 'Registration Fee';
+    } else if (normalizedPaymentType === 'another') {
+      resolvedInstallmentLabel = customLabel || 'Another Payment';
+    } else if (normalizedPaymentType === 'full') {
+      resolvedInstallmentLabel = 'Full Course Fee';
+    } else if (customLabel) {
+      resolvedInstallmentLabel = customLabel;
+    }
+
     // Save payment details to database
     const payment = new DirectPayment({
       name: paymentData.name,
       email: paymentData.email.toLowerCase().trim(),
       phone: String(paymentData.phone).trim(),
       course: isCompanyRegistration ? 'JobFair Registration' : paymentData.course,
+      ...(paymentData.courseId && mongoose.Types.ObjectId.isValid(paymentData.courseId)
+        ? { courseId: paymentData.courseId }
+        : {}),
       address: paymentData.address || 'Not provided',
-      paymentAmount: Number(paymentData.paymentAmount),
+      paymentAmount: parsedPaymentAmount,
+      installmentLabel: resolvedInstallmentLabel,
+      notes: String(paymentData.notes || '').trim(),
       paymentId,
       orderId,
       status: 'completed',
@@ -295,6 +324,7 @@ export const verifyPayment = async (req, res) => {
       success: true,
       message: 'Payment verified and recorded successfully',
       paymentId: payment._id,
+      installmentLabel: payment.installmentLabel,
       isCompanyRegistration: isCompanyRegistration
     });
   } catch (error) {
