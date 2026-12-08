@@ -1,5 +1,6 @@
 import express from "express";
 import {
+  checkEmail,
   register,
   login,
   getUserProfile,
@@ -18,6 +19,7 @@ import { protect } from "../middleware/authMiddleware.js";
 const router = express.Router();
 
 // Public routes
+router.post("/check-email", checkEmail);
 router.post("/register", register);
 router.post("/login", login);
 router.post("/refresh-token", refreshToken);

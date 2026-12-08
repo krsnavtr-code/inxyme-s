@@ -93,6 +93,26 @@ const generateRefreshToken = (id) => {
 // @desc    Register a new user
 // @route   POST /api/auth/register
 // @access  Public
+export const checkEmail = catchAsync(async (req, res, next) => {
+  const normalizedEmail = String(req.body?.email || "")
+    .trim()
+    .toLowerCase();
+
+  if (!normalizedEmail) {
+    return next(new AppError("Email is required", 400));
+  }
+
+  const user = await User.findOne({ email: normalizedEmail }).select(
+    "_id isActive isEmailVerified",
+  );
+
+  res.status(200).json({
+    success: true,
+    exists: Boolean(user),
+    isActive: user ? user.isActive !== false : true,
+  });
+});
+
 export const register = catchAsync(async (req, res, next) => {
   const { fullname, email, password, role, department, phone } = req.body;
   const normalizedEmail = String(email || "")
@@ -118,7 +138,7 @@ export const register = catchAsync(async (req, res, next) => {
     email: normalizedEmail,
     password,
     role: role || "student",
-    department,
+    department: String(department || "General").trim() || "General",
     phone,
     isApproved: false, // Require email verification first
     isEmailVerified: false,
