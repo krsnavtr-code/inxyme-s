@@ -538,7 +538,7 @@ export const getReviewStats = async (req, res) => {
 export const updateReviewStatus = async (req, res) => {
   try {
     const { id } = req.params;
-    const { status, adminNote } = req.body;
+    const { status, adminNote, reviewType } = req.body;
 
     if (!["pending", "approved", "rejected"].includes(status)) {
       return res.status(400).json({
@@ -563,6 +563,10 @@ export const updateReviewStatus = async (req, res) => {
 
     if (adminNote !== undefined) {
       review.adminNote = adminNote.trim();
+    }
+
+    if (reviewType && ["text", "video"].includes(reviewType)) {
+      review.reviewType = reviewType;
     }
 
     await review.save();
