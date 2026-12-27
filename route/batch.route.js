@@ -12,8 +12,13 @@ import {
   updateBatchEnrollment,
   getCourseEnrolledUsers,
   assignStudentsToBatch,
+  getBatchRecordings,
+  addBatchRecording,
+  deleteBatchRecording,
+  getStudentRecordings,
 } from "../controller/batch.controller.js";
 import { isAdmin } from "../middleware/admin.js";
+import { protect, admin } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
@@ -44,9 +49,14 @@ router.delete("/:id", deleteBatch);
 router.patch("/:id/enrollment", updateBatchEnrollment);
 router.post("/:id/assign-students", assignStudentsToBatch);
 
-// Public routes
+// Public / Student & LMS routes (specific routes before /:id)
 router.get("/", getAllBatches);
+router.get("/student-recordings", getStudentRecordings);
+router.get("/student/:studentId/recordings", getStudentRecordings);
 router.get("/course/:courseId/enrolled-users", getCourseEnrolledUsers);
+router.get("/:id/recordings", getBatchRecordings);
+router.post("/:id/recordings", protect, admin, addBatchRecording);
+router.delete("/:id/recordings/:recordingId", protect, admin, deleteBatchRecording);
 router.get("/:id", getBatchById);
 router.get("/course/:courseId", getBatchesByCourse);
 router.get("/teacher/:teacherId", getBatchesByTeacher);

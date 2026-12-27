@@ -1,5 +1,60 @@
 import mongoose from "mongoose";
 
+const batchRecordingSchema = new mongoose.Schema(
+  {
+    title: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    description: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    videoUrl: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    fileName: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    duration: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    recordedDate: {
+      type: Date,
+      default: Date.now,
+    },
+    size: {
+      type: Number,
+      default: 0,
+    },
+    mimetype: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    sourceType: {
+      type: String,
+      enum: ["upload", "link"],
+      default: "upload",
+    },
+    uploadedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+    },
+  },
+  {
+    timestamps: true,
+  },
+);
+
 const batchSchema = new mongoose.Schema(
   {
     name: {
@@ -84,6 +139,7 @@ const batchSchema = new mongoose.Schema(
         ref: "ClassroomSession",
       },
     ],
+    recordings: [batchRecordingSchema],
   },
   {
     timestamps: true,

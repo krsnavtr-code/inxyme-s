@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import Batch from "../model/batch.model.js";
 import Course from "../model/course.model.js";
 import User from "../model/User.js";
@@ -757,6 +758,352 @@ export const assignStudentsToBatch = async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Server error",
+      error: error.message,
+    });
+  }
+};
+
+// @desc    Get recordings for a specific batch
+// @route   GET /api/batches/:id/recordings
+// @access  Public / Authenticated
+export const getBatchRecordings = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const batch = await Batch.findById(id)
+      .select("name code course teacher recordings")
+      .populate("course", "title _id")
+      .populate("teacher", "fullname email _id")
+      .lean();
+
+    if (!batch) {
+      return res.status(404).json({
+        success: false,
+        message: "Batch not found",
+      });
+    }
+
+    const recordings = [...(batch.recordings || [])].sort(
+      (a, b) =>
+        new Date(b.recordedDate || b.createdAt || 0) -
+        new Date(a.recordedDate || a.createdAt || 0),
+    );
+
+    res.json({
+      success: true,
+      batch: {
+        _id: batch._id,
+        name: batch.name,
+        code: batch.code,
+        course: batch.course,
+        teacher: batch.teacher,
+      },
+      count: recordings.length,
+      recordings,
+    });
+  } catch (error) {
+    console.error("Error fetching batch recordings:", error);
+    res.status(500).json({
+      success: false,
+      message: "Server error fetching batch recordings",
+      error: error.message,
+    });
+  }
+};
+
+// @desc    Add a recording to a batch
+// @route   POST /api/batches/:id/recordings
+// @access  Admin
+export const addBatchRecording = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const {
+      title,
+      description,
+      videoUrl,
+      fileName,
+      duration,
+      recordedDate,
+      size,
+      mimetype,
+      sourceType,
+    } = req.body;
+
+    if (!title || !title.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Recording title is required",
+      });
+    }
+
+    if (!videoUrl || !videoUrl.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Recording video file or URL is required",
+      });
+    }
+
+    const recordingPayload = {
+      title: title.trim(),
+      description: description ? String(description).trim() : "",
+      videoUrl: videoUrl.trim(),
+      fileName: fileName ? String(fileName).trim() : "",
+      duration: duration ? String(duration).trim() : "",
+      recordedDate: recordedDate ? new Date(recordedDate) : new Date(),
+      size: Number(size) || 0,
+      mimetype: mimetype ? String(mimetype).trim() : "",
+      sourceType: sourceType === "link" ? "link" : "upload",
+      uploadedBy: req.user?._id || req.user?.id || undefined,
+    };
+
+    const updatedBatch = await Batch.findByIdAndUpdate(
+      id,
+      { $push: { recordings: recordingPayload } },
+      { new: true },
+    )
+      .populate("course", "title _id")
+      .populate("teacher", "fullname email _id")
+      .populate("students", "fullname email role phone avatar");
+
+    if (!updatedBatch) {
+      return res.status(404).json({
+        success: false,
+        message: "Batch not found",
+      });
+    }
+
+    const addedRecording =
+      updatedBatch.recordings[updatedBatch.recordings.length - 1];
+
+    res.status(201).json({
+      success: true,
+      message: "Recording uploaded and linked to batch successfully",
+      recording: addedRecording,
+      recordings: updatedBatch.recordings,
+      data: updatedBatch,
+    });
+  } catch (error) {
+    console.error("Error adding batch recording:", error);
+    res.status(500).json({
+      success: false,
+      message: "Server error saving batch recording",
+      error: error.message,
+    });
+  }
+};
+
+// @desc    Delete a recording from a batch
+// @route   DELETE /api/batches/:id/recordings/:recordingId
+// @access  Admin
+export const deleteBatchRecording = async (req, res) => {
+  try {
+    const { id, recordingId } = req.params;
+
+    const updatedBatch = await Batch.findByIdAndUpdate(
+      id,
+      { $pull: { recordings: { _id: recordingId } } },
+      { new: true },
+    )
+      .populate("course", "title _id")
+      .populate("teacher", "fullname email _id")
+      .populate("students", "fullname email role phone avatar");
+
+    if (!updatedBatch) {
+      return res.status(404).json({
+        success: false,
+        message: "Batch not found",
+      });
+    }
+
+    res.json({
+      success: true,
+      message: "Recording deleted successfully",
+      recordings: updatedBatch.recordings || [],
+      data: updatedBatch,
+    });
+  } catch (error) {
+    console.error("Error deleting batch recording:", error);
+    res.status(500).json({
+      success: false,
+      message: "Server error deleting batch recording",
+      error: error.message,
+    });
+  }
+};
+
+// @desc    Get all recordings across a student's assigned/enrolled batches
+// @route   GET /api/batches/student-recordings
+// @access  Student / Instructor / Admin
+export const getStudentRecordings = async (req, res) => {
+  try {
+    const rawUserId = req.params.studentId || req.query.userId;
+    const email = req.query.email
+      ? String(req.query.email).trim().toLowerCase()
+      : "";
+    const batchIdFilter = req.query.batchId
+      ? String(req.query.batchId).trim()
+      : "";
+
+    let targetUser = null;
+    if (rawUserId && mongoose.Types.ObjectId.isValid(rawUserId)) {
+      targetUser = await User.findById(rawUserId)
+        .select("_id email role enrolledBatches enrolledCourses")
+        .lean();
+    }
+    if (!targetUser && email) {
+      targetUser = await User.findOne({ email })
+        .select("_id email role enrolledBatches enrolledCourses")
+        .lean();
+    }
+
+    const effectiveUserId = targetUser?._id || (
+      rawUserId && mongoose.Types.ObjectId.isValid(rawUserId) ? rawUserId : null
+    );
+
+    const userRole = String(targetUser?.role || "").toLowerCase();
+    const isAdminUser = userRole === "admin" || userRole === "employee";
+    const isTeacherUser = userRole === "teacher" || userRole === "instructor";
+
+    let matchedBatches = [];
+
+    if (isAdminUser) {
+      matchedBatches = await Batch.find({
+        "recordings.0": { $exists: true },
+      })
+        .populate("course", "title slug _id thumbnail image category")
+        .populate("teacher", "fullname email role _id avatar")
+        .lean();
+    } else if (effectiveUserId) {
+      const enrollments = await Enrollment.find({
+        user: effectiveUserId,
+        status: { $nin: ["cancelled", "rejected", "inactive"] },
+      })
+        .select("course batch")
+        .lean();
+
+      const enrollmentBatchIds = enrollments
+        .map((e) => e.batch)
+        .filter(Boolean);
+
+      const userBatchIds = [
+        ...(targetUser?.enrolledBatches || []),
+        ...enrollmentBatchIds,
+      ];
+
+      const orConditions = [{ students: effectiveUserId }];
+      if (userBatchIds.length > 0) {
+        orConditions.push({ _id: { $in: userBatchIds } });
+      }
+      if (isTeacherUser) {
+        orConditions.push({ teacher: effectiveUserId });
+      }
+
+      const assignedBatches = await Batch.find({ $or: orConditions })
+        .populate("course", "title slug _id thumbnail image category")
+        .populate("teacher", "fullname email role _id avatar")
+        .lean();
+
+      matchedBatches = [...assignedBatches];
+
+      // Include course batches only for enrolled courses that don't have an explicit batch assignment yet
+      const assignedCourseIdSet = new Set(
+        assignedBatches
+          .map((b) => (b.course?._id || b.course)?.toString())
+          .filter(Boolean),
+      );
+
+      const enrolledCourseIds = Array.from(
+        new Set([
+          ...(targetUser?.enrolledCourses || []).map((c) => c.toString()),
+          ...enrollments
+            .map((e) => e.course?.toString())
+            .filter(Boolean),
+        ]),
+      ).filter((cId) => !assignedCourseIdSet.has(cId));
+
+      if (enrolledCourseIds.length > 0) {
+        const fallbackCourseBatches = await Batch.find({
+          course: { $in: enrolledCourseIds },
+          status: { $ne: "cancelled" },
+          "recordings.0": { $exists: true },
+        })
+          .populate("course", "title slug _id thumbnail image category")
+          .populate("teacher", "fullname email role _id avatar")
+          .lean();
+
+        const seenIds = new Set(matchedBatches.map((b) => b._id.toString()));
+        fallbackCourseBatches.forEach((b) => {
+          if (!seenIds.has(b._id.toString())) {
+            matchedBatches.push(b);
+          }
+        });
+      }
+    }
+
+    const recordingsList = [];
+    const batchSummaries = [];
+
+    matchedBatches.forEach((batch) => {
+      const batchRecordings = Array.isArray(batch.recordings)
+        ? batch.recordings
+        : [];
+
+      batchSummaries.push({
+        _id: batch._id,
+        name: batch.name,
+        code: batch.code,
+        status: batch.status,
+        course: batch.course || null,
+        teacher: batch.teacher || null,
+        recordingsCount: batchRecordings.length,
+      });
+
+      if (batchIdFilter && batch._id.toString() !== batchIdFilter) {
+        return;
+      }
+
+      batchRecordings.forEach((rec) => {
+        recordingsList.push({
+          _id: rec._id,
+          title: rec.title,
+          description: rec.description || "",
+          videoUrl: rec.videoUrl,
+          fileName: rec.fileName || "",
+          duration: rec.duration || "",
+          recordedDate: rec.recordedDate || rec.createdAt,
+          size: rec.size || 0,
+          mimetype: rec.mimetype || "",
+          sourceType: rec.sourceType || "upload",
+          createdAt: rec.createdAt,
+          batch: {
+            _id: batch._id,
+            name: batch.name,
+            code: batch.code,
+            status: batch.status,
+            schedule: batch.schedule || "",
+          },
+          course: batch.course || null,
+          teacher: batch.teacher || null,
+        });
+      });
+    });
+
+    recordingsList.sort(
+      (a, b) =>
+        new Date(b.recordedDate || b.createdAt || 0) -
+        new Date(a.recordedDate || a.createdAt || 0),
+    );
+
+    res.json({
+      success: true,
+      count: recordingsList.length,
+      batches: batchSummaries,
+      recordings: recordingsList,
+    });
+  } catch (error) {
+    console.error("Error fetching student recordings:", error);
+    res.status(500).json({
+      success: false,
+      message: "Server error fetching student recordings",
       error: error.message,
     });
   }
