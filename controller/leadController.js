@@ -258,6 +258,25 @@ export const submitLead = catchAsync(async (req, res, next) => {
     response: result,
   });
 
+  try {
+    const { pushToGenlead } = require("../services/genleadService");
+    pushToGenlead({
+      name: req.body.name || req.body.fullName || req.body.first_name || "Website Lead",
+      phone: req.body.phone || req.body.mobile || req.body.contact,
+      email: req.body.email,
+      course: req.body.course || req.body.program || req.body.courses || "SAP",
+      university: req.body.university || req.body.course || "SAP",
+      page_url: req.body.page_url || req.headers.referer,
+      utm_source: req.body.utm_source || req.query.utm_source,
+      utm_medium: req.body.utm_medium || req.query.utm_medium,
+      utm_campaign: req.body.utm_campaign || req.query.utm_campaign,
+      gclid: req.body.gclid || req.query.gclid,
+      fbclid: req.body.fbclid || req.query.fbclid,
+    });
+  } catch (e) {
+    console.error("[GENLEAD SYNC ERROR]:", e.message);
+  }
+
   res.status(200).json({
     success: true,
     message: "Lead submitted successfully",
