@@ -16,7 +16,7 @@ router.get('/sitemap.xml', async (req, res) => {
   }
 });
 
-router.post('/regenerate', async (req, res) => {
+router.post('/api/sitemap/regenerate', async (req, res) => {
   try {
     const baseUrl = process.env.BASE_URL || 'https://www.inxyme.com';
     const sitemap = await generateSitemap(baseUrl);
