@@ -98,6 +98,26 @@ export const submitContactForm = async (req, res) => {
     // Save to database
     const savedContact = await contact.save();
 
+    // [GenLead Integration] Push contact form lead in real-time to GenLead Universal Lead Capture API
+    try {
+      const { pushToGenlead } = await import("../services/genleadService.js");
+      pushToGenlead({
+        name: savedContact.name || req.body.name || "Website Lead",
+        phone: savedContact.phone || req.body.phone,
+        email: savedContact.email || req.body.email,
+        course: req.body.courseTitle || req.body.course || savedContact.subject || "NA",
+        university: req.body.courseTitle || req.body.course || "NA",
+        page_url: req.body.page_url || req.headers.referer,
+        utm_source: req.body.utm_source || req.query.utm_source,
+        utm_medium: req.body.utm_medium || req.query.utm_medium,
+        utm_campaign: req.body.utm_campaign || req.query.utm_campaign,
+        gclid: req.body.gclid || req.query.gclid,
+        fbclid: req.body.fbclid || req.query.fbclid,
+      });
+    } catch (glErr) {
+      console.error("[GENLEAD CONTACT SYNC ERROR]:", glErr.message);
+    }
+
     // Link visitor UUID / fingerprint with this newly submitted lead
     if (visitorId || fingerprint) {
       try {
