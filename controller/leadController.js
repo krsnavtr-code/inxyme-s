@@ -258,6 +258,7 @@ export const submitLead = catchAsync(async (req, res, next) => {
     response: result,
   });
 
+  // [GenLead Integration] Push captured lead in real-time to GenLead Universal Lead Capture API
   try {
     const { pushToGenlead } = require("../services/genleadService");
     pushToGenlead({
