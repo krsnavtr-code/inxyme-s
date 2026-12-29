@@ -18,7 +18,7 @@ const filterObj = (obj, ...allowedFields) => {
 export const getAllBlogPosts = catchAsync(async (req, res, next) => {
   // 1) Filtering
   const queryObj = { ...req.query };
-  const excludedFields = ["page", "sort", "limit", "fields", "status"];
+  const excludedFields = ["page", "sort", "limit", "fields", "status", "search"];
   excludedFields.forEach((el) => delete queryObj[el]);
 
   // 2) Advanced filtering
@@ -27,8 +27,23 @@ export const getAllBlogPosts = catchAsync(async (req, res, next) => {
 
   let query = BlogPost.find(JSON.parse(queryStr));
 
+  // Search by title or slug
+  if (req.query.search) {
+    query = query.find({
+      $or: [
+        { title: { $regex: req.query.search, $options: "i" } },
+        { slug: { $regex: req.query.search, $options: "i" } },
+      ],
+    });
+  }
+
   // 3) Filter by status (default to published if not admin)
-  if (req.user?.role !== "admin") {
+  const isAdmin =
+    req.user &&
+    (req.user.role === "admin" ||
+      req.user.role === "employee" ||
+      Boolean(req.user.adminRoleId));
+  if (!isAdmin) {
     query = query.find({ status: "published" });
   } else if (req.query.status) {
     query = query.find({ status: req.query.status });

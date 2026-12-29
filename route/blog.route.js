@@ -14,6 +14,7 @@ router.get('/search', blogController.searchBlogPosts);
 router.use(protect, authorize('admin'));
 
 // Admin routes
+router.get('/admin/posts', blogController.getAllBlogPosts);
 router.get('/posts/id/:id', blogController.getBlogPostById);
 router.post('/posts', blogController.createBlogPost);
 router.patch('/posts/:id', blogController.updateBlogPost);
