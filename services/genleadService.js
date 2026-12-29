@@ -1,7 +1,7 @@
 const GENLEAD_CAPTURE_URL =
-  process.env.GENLEAD_CAPTURE_URL || "https://genlead.in/api/v1/leads/capture";
+  process.env.GENLEAD_CAPTURE_URL;
 const GENLEAD_API_KEY =
-  process.env.GENLEAD_API_KEY || "gl_8j7uaYespuaHRyoiMZjsZ36Kd2c0TfwyR2SA";
+  process.env.GENLEAD_API_KEY;
 
 async function pushToGenlead(leadData) {
   try {
