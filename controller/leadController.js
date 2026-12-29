@@ -260,7 +260,7 @@ export const submitLead = catchAsync(async (req, res, next) => {
 
   // [GenLead Integration] Push captured lead in real-time to GenLead Universal Lead Capture API
   try {
-    const { pushToGenlead } = require("../services/genleadService");
+    const { pushToGenlead } = await import("../services/genleadService.js");
     pushToGenlead({
       name: req.body.name || req.body.fullName || req.body.first_name || "Website Lead",
       phone: req.body.phone || req.body.mobile || req.body.contact,

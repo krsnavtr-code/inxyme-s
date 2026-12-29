@@ -4,7 +4,7 @@ const GENLEAD_CAPTURE_URL =
 const GENLEAD_API_KEY =
   process.env.GENLEAD_API_KEY;
 
-async function pushToGenlead(leadData) {
+export async function pushToGenlead(leadData) {
   try {
     const payload = {
       name: leadData.name || "Website Lead",
@@ -45,5 +45,3 @@ async function pushToGenlead(leadData) {
     return null;
   }
 }
-
-module.exports = { pushToGenlead };
