@@ -17,6 +17,7 @@ import {
   updateCourseTestimonial,
   deleteCourseTestimonial,
 } from "../controller/course.controller.js";
+import Course from "../model/course.model.js";
 import { isAdmin } from "../middleware/admin.js";
 import multer from "multer";
 import path from "path";
@@ -118,6 +119,21 @@ router.post(
 router.post("/:id/generate-pdf", isAdmin, generatePdf);
 router.delete("/:id/pdf", isAdmin, deletePdf);
 router.patch("/:id/publish", isAdmin, toggleCoursePublish);
+router.patch("/:id/brochure", isAdmin, async (req, res) => {
+  try {
+    const course = await Course.findByIdAndUpdate(
+      req.params.id,
+      { brochureUrl: req.body.brochureUrl ?? "" },
+      { new: true },
+    );
+    if (!course) {
+      return res.status(404).json({ success: false, message: "Course not found" });
+    }
+    res.json({ success: true, data: course });
+  } catch (error) {
+    res.status(500).json({ success: false, message: "Failed to update brochure" });
+  }
+});
 
 // Course Testimonials routes
 router.get("/:id/testimonials", getCourseTestimonials);
