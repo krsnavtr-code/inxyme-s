@@ -358,7 +358,7 @@ router.delete('/:id', protect, async (req, res) => {
       return res.status(404).json({ msg: 'Job not found' });
     }
 
-    await career.remove();
+    await career.deleteOne();
 
     res.json({ msg: 'Job removed' });
   } catch (err) {
