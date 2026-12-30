@@ -46,7 +46,7 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage: storage,
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit for PDFs
+  limits: { fileSize: 50 * 1024 * 1024 }, // 50MB limit for PDFs
   fileFilter: function (req, file, cb) {
     const imageFiletypes = /jpeg|jpg|png|gif/;
     const pdfFiletypes = /pdf/;
